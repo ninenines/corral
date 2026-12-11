@@ -63,10 +63,14 @@ start_listener(Ref, ConnsSup, QuicOpts) ->
 			corral_conns_sup:start_protocol(ConnsSup, ?MODULE, Conn, ProtoOpts)
 		end
 	},
-	Ret = {ok, _} = quic:start_server(Ref, Port, BackendOpts),
-	{ok, RealPort} = quic:get_server_port(Ref),
-	corral_ets:set_port_and_backend(Ref, RealPort, ?MODULE),
-	Ret.
+	case quic:start_server(Ref, Port, BackendOpts) of
+		{ok, _} = Ret ->
+			{ok, RealPort} = quic:get_server_port(Ref),
+			corral_ets:set_port_and_backend(Ref, RealPort, ?MODULE),
+			Ret;
+		{error, _} = Error ->
+			Error
+	end.
 
 quic_server_opts_to_backend_opts(QuicOpts) ->
 	BackendOpts0 = maps:get(corral_quic_listen_opts, QuicOpts, #{}),
@@ -79,7 +83,11 @@ quic_server_opts_to_backend_opts(QuicOpts) ->
 		max_datagram_frame_size => maps:get(max_datagram_frame_size, QuicOpts, 0),
 		max_streams_bidi => maps:get(max_streams_bidi, QuicOpts, 100),
 		max_streams_uni => maps:get(max_streams_unidi, QuicOpts, 100),
-		verify => maps:get(verify, QuicOpts, peer) =:= peer
+		%% erlang_quic asks for a client certificate when verify is
+		%% true, and refuses to start without trust anchors. The
+		%% Corral default is none: request a certificate only when
+		%% the caller sets verify => peer (and supplies a CA).
+		verify => maps:get(verify, QuicOpts, none) =:= peer
 	}.
 
 maybe_cert_and_chain(BackendOpts, #{certfile := Certfile}) ->

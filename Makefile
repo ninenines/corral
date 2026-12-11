@@ -16,7 +16,7 @@ export CORRAL_DEPS
 DEPS = $(CORRAL_DEPS)
 TEST_DEPS = quic
 
-dep_quic = git https://github.com/benoitc/erlang_quic v1.3.0
+dep_quic = git https://github.com/benoitc/erlang_quic 3.3.2
 dep_quicer = git https://github.com/emqx/quic main
 
 TEST_DEPS = ct_helper

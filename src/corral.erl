@@ -70,7 +70,7 @@
 	max_streams_bidi => non_neg_integer(), %% Default 100.
 	max_streams_unidi => non_neg_integer(), %% Default 100.
 	port => inet:port_number(), %% Default 0.
-	verify => peer | none %% Default peer.
+	verify => peer | none %% Default none.
 }.
 -export_type([quic_server_opts/0]).
 

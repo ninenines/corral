@@ -122,10 +122,19 @@ handle(Event = {stream_data, StreamID, IsFin, Data}, State=#{backend := QuicBack
 	end;
 handle(Event = {stream_reset, StreamID, AppErrno}, State=#{backend := QuicBackend, conn := Conn}) ->
 	?LOG("QUIC handle ~p~n", [Event]),
-	case QuicBackend:send(Conn, StreamID, nofin, [<<"stream_reset:">>, integer_to_list(AppErrno)]) of
-		ok -> ok;
-		%% Some tests may fully close the stream.
-		{error, closed} -> ok
+	%% Code 0 is the peer complying with STOP_SENDING. A reply would
+	%% be appended to data still queued on that stream.
+	case AppErrno of
+		0 ->
+			ok;
+		_ ->
+			case QuicBackend:send(Conn, StreamID, nofin, [<<"stream_reset:">>, integer_to_list(AppErrno)]) of
+				ok -> ok;
+				%% Some tests may fully close the stream. erlang_quic 3
+				%% reports that as {invalid_state, draining}.
+				{error, closed} -> ok;
+				{error, {invalid_state, draining}} -> ok
+			end
 	end,
 	loop(State);
 handle(Event = {stream_stop_sending, _StreamID, _AppErrno}, State) ->
