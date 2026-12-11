@@ -27,8 +27,8 @@ dep_ct_helper = git https://github.com/ninenines/ct_helper master
 dep_ci.erlang.mk = git https://github.com/ninenines/ci.erlang.mk master
 DEP_EARLY_PLUGINS = ci.erlang.mk
 
-AUTO_CI_OTP ?= OTP-LATEST-26+
-AUTO_CI_WINDOWS ?= OTP-LATEST-26+
+AUTO_CI_OTP ?= OTP-LATEST-27+
+AUTO_CI_WINDOWS ?= OTP-LATEST-27+
 
 include erlang.mk
 

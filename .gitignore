@@ -5,4 +5,5 @@ deps/
 ebin/*.beam
 ebin/test
 logs/
+lock.mk
 test/*.beam
