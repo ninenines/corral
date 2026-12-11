@@ -19,6 +19,12 @@ TEST_DEPS = quic
 dep_quic = git https://github.com/benoitc/erlang_quic 3.3.2
 dep_quicer = git https://github.com/emqx/quic main
 
+# quicer builds the MsQuic NIF from this tag. Its Makefile assigns
+# MSQUIC_VERSION with ?=, so the exported value replaces the copy in
+# the quicer tree.
+MSQUIC_VERSION ?= v2.6.5
+export MSQUIC_VERSION
+
 TEST_DEPS = ct_helper
 dep_ct_helper = git https://github.com/ninenines/ct_helper master
 
@@ -29,6 +35,39 @@ DEP_EARLY_PLUGINS = ci.erlang.mk
 
 AUTO_CI_OTP ?= OTP-LATEST-27+
 AUTO_CI_WINDOWS ?= OTP-LATEST-27+
+
+# get-msquic.sh keeps an existing checkout and exits when its tag is
+# not MSQUIC_VERSION. Drop a mismatched tree before dependencies build.
+# MsQuic 2.6 hides new perf counters unless QUIC_API_ENABLE_PREVIEW_FEATURES
+# is set before msquic.h. quicer sets that macro in quicer_nif.h, but these
+# headers include msquic.h first.
+ifeq ($(filter quicer,$(CORRAL_DEPS)),quicer)
+QUICER_PREVIEW_HEADERS = \
+	$(DEPS_DIR)/quicer/c_src/quicer_tls.h \
+	$(DEPS_DIR)/quicer/c_src/quicer_queue.h \
+	$(DEPS_DIR)/quicer/c_src/quicer_owner_queue.h
+deps::
+	$(verbose) if [ -d $(DEPS_DIR)/quicer/msquic ]; then \
+		got=$$(git -C $(DEPS_DIR)/quicer/msquic describe --tags --exact-match 2>/dev/null || echo unknown); \
+		if [ "$$got" != "$(MSQUIC_VERSION)" ]; then \
+			rm -rf $(DEPS_DIR)/quicer/msquic $(DEPS_DIR)/quicer/c_build $(DEPS_DIR)/quicer/priv/libquicer_nif.so*; \
+			rm -f $(ERLANG_MK_TMP)/dep_built/quicer; \
+		fi; \
+	fi; \
+	patched=0; \
+	for f in $(QUICER_PREVIEW_HEADERS); do \
+		if [ -f $$f ] && ! grep -q QUIC_API_ENABLE_PREVIEW_FEATURES $$f; then \
+			sed -i '/#include [<"]msquic\.h[>"]/i #define QUIC_API_ENABLE_PREVIEW_FEATURES 1' $$f; \
+			patched=1; \
+		fi; \
+	done; \
+	if [ $$patched -eq 1 ]; then \
+		rm -rf $(DEPS_DIR)/quicer/c_build/CMakeFiles/quicer_static.dir \
+			$(DEPS_DIR)/quicer/c_build/CMakeFiles/quicer_nif.dir \
+			$(DEPS_DIR)/quicer/priv/libquicer_nif.so*; \
+		rm -f $(ERLANG_MK_TMP)/dep_built/quicer; \
+	fi
+endif
 
 include erlang.mk
 
