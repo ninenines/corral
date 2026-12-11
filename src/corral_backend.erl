@@ -114,6 +114,11 @@
 -callback close_stream(conn(), stream_id(), app_errno())
 	-> ok | {error, any()}.
 
+%% `false` stops new receive credit. Bytes already credited may still
+%% arrive, and then the peer stops. `true` resumes.
+-callback set_active(conn(), stream_id(), boolean())
+	-> ok | {error, any()}.
+
 %% Datagrams.
 
 -callback send_datagram(conn(), iodata())

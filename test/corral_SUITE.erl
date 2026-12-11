@@ -341,6 +341,53 @@ do_stop_sending_server_test(Config) ->
 	{nofin, <<"More data.">>} = do_receive_data(BidiStreamID),
 	?CLIENT:close(Conn).
 
+set_active(Config) ->
+	doc("set_active/3 stops new receive credit and later resumes it, for both backends."),
+	do_test(do_set_active_test, Config).
+
+do_set_active_test(Config) ->
+	do_start_listener(?FUNCTION_NAME, Config),
+	{ok, Conn} = do_connect(?FUNCTION_NAME, Config),
+	{ok, StreamID} = ?CLIENT:open_bidi_stream(Conn, [
+		<<"TEST:passive ">>, pid_to_list(self())]),
+	{nofin, <<"passive">>} = do_receive_data(StreamID),
+	%% A sync send blocks once the peer stops granting credit, and this
+	%% process still has to open the stream that resumes receiving.
+	%% The first bytes are delivered while the stream is still auto, and
+	%% that grant is already advertised when passive takes effect. Two
+	%% megabytes is past that window for both backends.
+	Payload = binary:copy(<<$a>>, 64 * 1024),
+	Count = 32,
+	StreamRef = get({corral_quicer, StreamID}),
+	lists:foreach(fun(_) ->
+		{ok, _} = quicer:async_send(StreamRef, Payload)
+	end, lists:seq(1, Count)),
+	Total = Count * byte_size(Payload),
+	Got = do_collect_set_active(0, 1000),
+	true = Got < Total,
+	{ok, CtrlID} = ?CLIENT:open_bidi_stream(Conn, [
+		<<"TEST:active ">>, integer_to_binary(StreamID)]),
+	{nofin, <<"active">>} = do_receive_data(CtrlID),
+	Total = do_collect_set_active(Got, 5000),
+	?CLIENT:close(Conn).
+
+set_active_reclaimed(Config) ->
+	doc("set_active/3 on a stream quicer has reclaimed returns unknown_stream."),
+	do_test(do_set_active_reclaimed_test, Config).
+
+do_set_active_reclaimed_test(Config) ->
+	do_start_listener(?FUNCTION_NAME, Config),
+	{ok, Conn} = do_connect(?FUNCTION_NAME, Config),
+	{ok, StreamID} = ?CLIENT:open_bidi_stream(Conn, <<"Hello">>),
+	{nofin, <<"Hello">>} = do_receive_data(StreamID),
+	%% Code 0: the echo protocol does not try to reply on that reset.
+	ok = ?CLIENT:close_stream(Conn, StreamID, 0),
+	StreamRef = get({corral_quicer, StreamID}),
+	ok = do_await_stream_closed(StreamRef),
+	%% The handle drop can land after stream_closed is delivered.
+	ok = do_await_set_active_reclaimed(Conn, StreamID, 50),
+	?CLIENT:close(Conn).
+
 %% Helpers.
 
 do_test(TestCase, Config) ->
@@ -446,4 +493,39 @@ do_await_quic_msg() ->
 		Msg
 	after 5000 ->
 		error({timeout, ?FUNCTION_NAME})
+	end.
+
+do_await_stream_closed(StreamRef) ->
+	receive
+		{quic, stream_closed, StreamRef, _} ->
+			ok;
+		Msg when element(1, Msg) =:= quic ->
+			do_await_stream_closed(StreamRef)
+	after 5000 ->
+		error({timeout, ?FUNCTION_NAME})
+	end.
+
+%% setopt returns ok until quicer drops the stream handle, then closed.
+%% set_active/3 must report that as unknown_stream.
+do_await_set_active_reclaimed(_Conn, _StreamID, 0) ->
+	error({timeout, ?FUNCTION_NAME});
+do_await_set_active_reclaimed(Conn, StreamID, Left) ->
+	case ?CLIENT:set_active(Conn, StreamID, false) of
+		{error, unknown_stream} ->
+			ok;
+		ok ->
+			timer:sleep(10),
+			do_await_set_active_reclaimed(Conn, StreamID, Left - 1);
+		Other ->
+			error(Other)
+	end.
+
+%% Byte count reported by the server for the watched stream.
+%% Returns when no report arrives for Timeout milliseconds.
+do_collect_set_active(Acc, Timeout) ->
+	receive
+		{set_active, N} ->
+			do_collect_set_active(Acc + N, Timeout)
+	after Timeout ->
+		Acc
 	end.

@@ -43,6 +43,7 @@
 -export([reset_stream/3]).
 -export([stop_sending/3]).
 -export([close_stream/3]).
+-export([set_active/3]).
 
 %% Messages.
 -export([make_event/1]).
@@ -317,6 +318,19 @@ close_stream(_Conn, StreamID, AppErrno) ->
 	quicer:async_shutdown_stream(StreamRef,
 		?QUIC_STREAM_SHUTDOWN_FLAG_ABORT,
 		AppErrno).
+
+-spec set_active(conn(), corral_backend:stream_id(), boolean())
+	-> ok | {error, any()}.
+
+set_active(_Conn, StreamID, Active) when is_boolean(Active) ->
+	StreamRef = get({?MODULE, StreamID}),
+	case quicer:setopt(StreamRef, active, Active) of
+		%% Shutdown drops the stream handle. closed is that stream.
+		{error, closed} ->
+			{error, unknown_stream};
+		Result ->
+			Result
+	end.
 
 %% Datagrams.
 

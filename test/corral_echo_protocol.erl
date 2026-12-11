@@ -111,8 +111,22 @@ handle(Event = {stream_data, StreamID, _IsFin, <<"TEST:", Test/bits>>}, State=#{
 		<<"stop_sending">> ->
 			ok = QuicBackend:stop_sending(Conn, StreamID, 456),
 			ok = QuicBackend:send(Conn, StreamID, <<"More data.">>),
+			loop(State);
+		<<"passive ", PidBin/bits>> ->
+			ok = QuicBackend:set_active(Conn, StreamID, false),
+			ok = QuicBackend:send(Conn, StreamID, <<"passive">>),
+			Pid = list_to_pid(binary_to_list(PidBin)),
+			loop(State#{watch => {StreamID, Pid}});
+		<<"active ", IdBin/bits>> ->
+			ok = QuicBackend:set_active(Conn, binary_to_integer(IdBin), true),
+			ok = QuicBackend:send(Conn, StreamID, <<"active">>),
 			loop(State)
 	end;
+%% Bytes received while the test is watching this stream. Not echoed:
+%% echoing them back would fill the client's receive window.
+handle({stream_data, StreamID, _IsFin, Data}, State=#{watch := {StreamID, Pid}}) ->
+	Pid ! {set_active, byte_size(Data)},
+	loop(State);
 handle(Event = {stream_data, StreamID, IsFin, Data}, State=#{backend := QuicBackend, conn := Conn}) ->
 	?LOG("QUIC handle ~p~n", [Event]),
 	case State of

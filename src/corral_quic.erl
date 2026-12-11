@@ -42,6 +42,7 @@
 -export([reset_stream/3]).
 -export([stop_sending/3]).
 -export([close_stream/3]).
+-export([set_active/3]).
 
 %% Messages.
 -export([make_event/1]).
@@ -285,6 +286,14 @@ close_stream(Conn, StreamID, AppErrno) ->
 		Error ->
 			Error
 	end.
+
+-spec set_active(conn(), corral_backend:stream_id(), boolean())
+	-> ok | {error, any()}.
+
+set_active(Conn, StreamID, true) ->
+	quic:set_stream_flow_control(Conn, StreamID, auto);
+set_active(Conn, StreamID, false) ->
+	quic:set_stream_flow_control(Conn, StreamID, manual).
 
 %% Datagrams.
 
