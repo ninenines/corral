@@ -33,7 +33,7 @@ connection_process(Parent, Ref, QuicBackend, Conn, Opts) ->
 	?LOG("~p: ~p ~p ~p ~p", [?FUNCTION_NAME, Parent, Ref, QuicBackend, Opts]),
 	{ok, Info} = QuicBackend:handshake(Conn),
 	?LOG("~p handshake: ~p ~0p", [?FUNCTION_NAME, Conn, Info]),
-	loop(#{backend => QuicBackend, conn => Conn}).
+	loop(#{backend => QuicBackend, conn => Conn, handshake => Info}).
 
 loop(State=#{backend := QuicBackend}) ->
 	%% @todo Need the common message handling module to continue.
@@ -72,6 +72,9 @@ handle(Event = {stream_opened, StreamID, unidi}, State=#{backend := QuicBackend,
 handle(Event = {stream_data, StreamID, _IsFin, <<"TEST:", Test/bits>>}, State=#{backend := QuicBackend, conn := Conn}) ->
 	?LOG("QUIC handle ~p~n", [Event]),
 	case Test of
+		<<"handshake">> ->
+			ok = QuicBackend:send(Conn, StreamID, term_to_binary(maps:get(handshake, State))),
+			loop(State);
 		<<"close_0">> ->
 			QuicBackend:close(Conn, 0);
 		<<"close_256">> ->

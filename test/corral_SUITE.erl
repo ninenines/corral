@@ -75,6 +75,18 @@ start_stop(Config) ->
 		_ = corral:stop_listener(?FUNCTION_NAME)
 	end.
 
+handshake(Config) ->
+	doc("handshake/1 returns the negotiated ALPN as a binary, for both backends."),
+	do_test(do_handshake_test, Config).
+
+do_handshake_test(Config) ->
+	do_start_listener(?FUNCTION_NAME, Config),
+	{ok, Conn} = do_connect(?FUNCTION_NAME, Config),
+	{ok, BidiStreamID} = ?CLIENT:open_bidi_stream(Conn, <<"TEST:handshake">>),
+	{nofin, InfoBin} = do_receive_data(BidiStreamID),
+	#{alpn := <<"corral">>} = binary_to_term(InfoBin),
+	?CLIENT:close(Conn).
+
 %% Backend tests.
 %%
 %% Note that most events and make_event/1 are tested
