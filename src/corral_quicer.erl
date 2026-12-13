@@ -103,7 +103,7 @@ quic_server_opts_to_backend_opts(QuicOpts) ->
 		datagram_receive_enabled => datagram_receive_enabled(QuicOpts),
 		peer_bidi_stream_count => maps:get(max_streams_bidi, QuicOpts, 100),
 		peer_unidi_stream_count => maps:get(max_streams_unidi, QuicOpts, 100),
-		verify => maps:get(verify, QuicOpts, peer)
+		verify => maps:get(verify, QuicOpts, none)
 	},
 	{ListenOpts, ConnOpts, StreamOpts}.
 

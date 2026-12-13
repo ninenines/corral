@@ -197,6 +197,25 @@ do_peercert_test(Config) ->
 	true = Peercert =:= {ok, ClientDer},
 	?CLIENT:close(Conn).
 
+verify_default(Config) ->
+	doc("A listener that omits verify does not request a client certificate."),
+	do_test(do_verify_default_test, Config).
+
+do_verify_default_test(Config) ->
+	%% The CA is present so a backend that asks for a client certificate
+	%% can start. The client sends its certificate only when asked.
+	do_start_listener(?FUNCTION_NAME, #{
+		cacertfile => do_get_certs("ca.crt")
+	}, Config),
+	{ok, Conn} = do_connect(?FUNCTION_NAME, #{
+		certfile => do_get_certs("client.crt"),
+		keyfile => do_get_certs("client.key")
+	}, Config),
+	{ok, StreamID} = ?CLIENT:open_bidi_stream(Conn, <<"TEST:peercert">>),
+	{nofin, PeercertBin} = do_receive_data(StreamID),
+	{error, no_peercert} = binary_to_term(PeercertBin),
+	?CLIENT:close(Conn).
+
 peername(Config) ->
 	doc("Confirm QuicBackend:peername/1 works as intended."),
 	do_test(do_peername_test, Config).
