@@ -37,6 +37,9 @@ init([Ref, ConnType, Protocol]) ->
 	Procs = [#{
 		id => Protocol,
 		start => {Protocol, start_link, [Ref]},
+		%% The handshake event is already consumed. Restarting
+		%% the process blocks in handshake and never exits.
+		restart => temporary,
 		type => ConnType
 	}],
 	{ok, {Flags, Procs}}.
