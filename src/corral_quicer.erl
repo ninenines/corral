@@ -99,7 +99,6 @@ quic_server_opts_to_backend_opts(QuicOpts) ->
 	ListenOpts2 = maps:merge(ListenOpts0, ListenOpts1),
 	ListenOpts3 = maybe_fix_alpn(ListenOpts2),
 	ListenOpts = ListenOpts3#{
-		%% @todo Figure out how to configure a size.
 		datagram_receive_enabled => datagram_receive_enabled(QuicOpts),
 		peer_bidi_stream_count => maps:get(max_streams_bidi, QuicOpts, 100),
 		peer_unidi_stream_count => maps:get(max_streams_unidi, QuicOpts, 100),
@@ -113,6 +112,9 @@ maybe_fix_alpn(Opts=#{alpn := ALPN}) ->
 maybe_fix_alpn(Opts) ->
 	Opts.
 
+%% MsQuic only has DatagramReceiveEnabled. Enabling it always
+%% advertises max_datagram_frame_size 65535. Any size above 0
+%% becomes that boolean.
 datagram_receive_enabled(#{max_datagram_frame_size := Size}) when Size > 0 ->
 	1;
 datagram_receive_enabled(_) ->
@@ -189,7 +191,6 @@ quic_client_opts_to_backend_opts(QuicOpts) ->
 	], QuicOpts),
 	ConnectOpts = maybe_fix_alpn(ConnectOpts0),
 	ConnectOpts#{
-		%% @todo Figure out how to configure a size.
 		datagram_receive_enabled => datagram_receive_enabled(QuicOpts),
 		peer_bidi_stream_count => maps:get(max_streams_bidi, QuicOpts, 100),
 		peer_unidi_stream_count => maps:get(max_streams_unidi, QuicOpts, 100),
