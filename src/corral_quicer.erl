@@ -377,6 +377,9 @@ make_event({quic, new_stream, StreamRef, #{flags := Flags}}) ->
 				false -> bidi
 			end,
 			{stream_opened, StreamID, StreamType};
+		%% The peer closed the stream before it could be read.
+		{error, closed} ->
+			no_event;
 		{error, Reason} ->
 			{error, {setopt_error, Reason}}
 	end;
@@ -406,8 +409,21 @@ make_event({quic, Data, _Conn, Flags}) when is_binary(Data), is_integer(Flags) -
 make_event({quic, dgram_state_changed, _Conn, _Props}) ->
 	no_event;
 %% QUIC_STREAM_EVENT_PEER_SEND_SHUTDOWN.
-make_event({quic, peer_send_shutdown, _StreamRef, undefined}) ->
-	no_event;
+%% MsQuic sends this when the peer has finished sending, including
+%% after a receive that already had the FIN flag.
+%% No ref means the stream was already closed when it was accepted.
+make_event({quic, peer_send_shutdown, StreamRef, undefined}) ->
+	case quicer:get_stream_id(StreamRef) of
+		{ok, StreamID} ->
+			case get({?MODULE, StreamID}) of
+				undefined ->
+					no_event;
+				_ ->
+					{stream_data, StreamID, fin, <<>>}
+			end;
+		_ ->
+			no_event
+	end;
 %% QUIC_STREAM_EVENT_SHUTDOWN_COMPLETE.
 make_event({quic, send_shutdown_complete, _StreamRef, _IsGraceful}) ->
 	no_event;

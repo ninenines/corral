@@ -129,14 +129,26 @@ handle({stream_data, StreamID, _IsFin, Data}, State=#{watch := {StreamID, Pid}})
 	loop(State);
 handle(Event = {stream_data, StreamID, IsFin, Data}, State=#{backend := QuicBackend, conn := Conn}) ->
 	?LOG("QUIC handle ~p~n", [Event]),
-	case State of
+	SendID = case State of
 		#{StreamID := bidi} ->
-			ok = QuicBackend:send(Conn, StreamID, IsFin, Data),
-			loop(State);
+			StreamID;
 		#{StreamID := {unidi_remote, LocalStreamID}} ->
-			ok = QuicBackend:send(Conn, LocalStreamID, IsFin, Data),
-			loop(State)
-	end;
+			LocalStreamID
+	end,
+	%% A receive that already had FIN is followed by peer_send_shutdown,
+	%% delivered as a second empty FIN. The send side is already shut.
+	case QuicBackend:send(Conn, SendID, IsFin, Data) of
+		ok ->
+			ok;
+		%% Quicer reports the shut send side as closed or invalid_state.
+		{error, closed}
+				when IsFin =:= fin, Data =:= <<>> ->
+			ok;
+		{error, {stm_send_error, invalid_state}}
+				when IsFin =:= fin, Data =:= <<>> ->
+			ok
+	end,
+	loop(State);
 handle(Event = {stream_reset, StreamID, AppErrno}, State=#{backend := QuicBackend, conn := Conn}) ->
 	?LOG("QUIC handle ~p~n", [Event]),
 	%% Code 0 is the peer complying with STOP_SENDING. A reply would
