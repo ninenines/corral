@@ -45,6 +45,38 @@ init_per_suite(Config) ->
 end_per_suite(_Config) ->
 	ok.
 
+init_per_group(corral_quic, Config) ->
+	%% The client is corral_quicer, so this group needs both backends.
+	do_quic_group(Config);
+init_per_group(corral_quicer, Config) ->
+	do_quicer_group(Config);
+init_per_group(_Group, Config) ->
+	Config.
+
+end_per_group(_Group, Config) ->
+	Config.
+
+-ifdef(BACKEND_ERLANG_QUIC).
+-ifdef(BACKEND_QUICER).
+do_quic_group(Config) ->
+	Config.
+-else.
+do_quic_group(_Config) ->
+	{skip, "quicer is not enabled"}.
+-endif.
+-else.
+do_quic_group(_Config) ->
+	{skip, "erlang_quic is not enabled"}.
+-endif.
+
+-ifdef(BACKEND_QUICER).
+do_quicer_group(Config) ->
+	Config.
+-else.
+do_quicer_group(_Config) ->
+	{skip, "quicer is not enabled"}.
+-endif.
+
 %% Listener tests.
 
 start_stop(Config) ->
