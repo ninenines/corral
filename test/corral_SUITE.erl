@@ -79,6 +79,30 @@ handshake(Config) ->
 	doc("handshake/1 returns the negotiated ALPN as a binary, for both backends."),
 	do_test(do_handshake_test, Config).
 
+listener_bind_error(Config) ->
+	doc("A listener that cannot bind its port returns an error."),
+	do_test(do_listener_bind_error_test, Config).
+
+do_listener_bind_error_test(Config) ->
+	%% Hold the port without reuseaddr so the listener cannot bind it.
+	{ok, Socket} = gen_udp:open(0, [inet]),
+	{ok, {_, Port}} = inet:sockname(Socket),
+	try
+		{error, _} = corral:start_listener(?FUNCTION_NAME, #{
+			alpn => [<<"corral">>],
+			backend => do_get_backend(Config),
+			certfile => do_get_certs("server.crt"),
+			keyfile => do_get_certs("server.key"),
+			port => Port
+		}, corral_echo_protocol, opts),
+		try corral:get_port(?FUNCTION_NAME) of
+			_ -> error(listener_recorded)
+		catch error:badarg -> ok
+		end
+	after
+		gen_udp:close(Socket)
+	end.
+
 empty_fin(Config) ->
 	doc("A FIN with no payload is delivered as stream data."),
 	do_test(do_empty_fin_test, Config).

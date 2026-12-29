@@ -82,9 +82,13 @@ start_listener(Ref, ConnsSup, QuicOpts) ->
 		}
 	},
 	%% @todo First argument must be atom, really?
-	Ret = {ok, _} = quicer:spawn_listener(Ref, Port, BackendOpts),
-	corral_ets:set_port_and_backend(Ref, Port, ?MODULE),
-	Ret.
+	case quicer:spawn_listener(Ref, Port, BackendOpts) of
+		{ok, _} = Ret ->
+			corral_ets:set_port_and_backend(Ref, Port, ?MODULE),
+			Ret;
+		{error, _} = Error ->
+			Error
+	end.
 
 quic_server_opts_to_backend_opts(QuicOpts) ->
 	ListenOpts0 = maps:get(corral_quicer_listen_opts, QuicOpts, #{}),
