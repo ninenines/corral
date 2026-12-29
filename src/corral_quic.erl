@@ -318,7 +318,6 @@ send_datagram(Conn, Data) ->
 	-> {conn_closed, application, corral_backend:app_errno()}
 	| {stream_opened, corral_backend:stream_id(), corral_backend:stream_type()} %% @todo Not currently returned. https://github.com/benoitc/erlang_quic/issues/17
 	| {stream_data, corral_backend:stream_id(), corral_backend:fin(), binary()}
-	| {stream_closed, corral_backend:stream_id(), corral_backend:app_errno()}
 	| {datagram, binary()}
 	| no_event
 	| unknown_msg.
