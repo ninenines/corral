@@ -279,13 +279,17 @@ send(Conn, StreamID, Data) ->
 	-> ok | {error, any()}.
 
 send(_Conn, StreamID, IsFin, Data) ->
-	StreamRef = get({?MODULE, StreamID}),
-	Size = iolist_size(Data),
-	case quicer:send(StreamRef, Data, send_flag(IsFin)) of
-		{ok, Size} ->
-			ok;
-		{error, Reason1, Reason2} ->
-			{error, {Reason1, Reason2}};
+	case stream_ref(StreamID) of
+		{ok, StreamRef} ->
+			Size = iolist_size(Data),
+			case quicer:send(StreamRef, Data, send_flag(IsFin)) of
+				{ok, Size} ->
+					ok;
+				{error, Reason1, Reason2} ->
+					{error, {Reason1, Reason2}};
+				Error ->
+					Error
+			end;
 		Error ->
 			Error
 	end.
@@ -297,40 +301,66 @@ send_flag(fin) -> ?QUIC_SEND_FLAG_FIN.
 	-> ok | {error, any()}.
 
 reset_stream(_Conn, StreamID, AppErrno) ->
-	StreamRef = get({?MODULE, StreamID}),
-	quicer:async_shutdown_stream(StreamRef,
-		?QUIC_STREAM_SHUTDOWN_FLAG_ABORT_SEND,
-		AppErrno).
+	case stream_ref(StreamID) of
+		{ok, StreamRef} ->
+			quicer:async_shutdown_stream(StreamRef,
+				?QUIC_STREAM_SHUTDOWN_FLAG_ABORT_SEND,
+				AppErrno);
+		Error ->
+			Error
+	end.
 
 -spec stop_sending(conn(), corral_backend:stream_id(), corral_backend:app_errno())
 	-> ok | {error, any()}.
 
 stop_sending(_Conn, StreamID, AppErrno) ->
-	StreamRef = get({?MODULE, StreamID}),
-	quicer:async_shutdown_stream(StreamRef,
-		?QUIC_STREAM_SHUTDOWN_FLAG_ABORT_RECEIVE,
-		AppErrno).
+	case stream_ref(StreamID) of
+		{ok, StreamRef} ->
+			quicer:async_shutdown_stream(StreamRef,
+				?QUIC_STREAM_SHUTDOWN_FLAG_ABORT_RECEIVE,
+				AppErrno);
+		Error ->
+			Error
+	end.
 
 -spec close_stream(conn(), corral_backend:stream_id(), corral_backend:app_errno())
 	-> ok | {error, any()}.
 
 close_stream(_Conn, StreamID, AppErrno) ->
-	StreamRef = get({?MODULE, StreamID}),
-	quicer:async_shutdown_stream(StreamRef,
-		?QUIC_STREAM_SHUTDOWN_FLAG_ABORT,
-		AppErrno).
+	case stream_ref(StreamID) of
+		{ok, StreamRef} ->
+			quicer:async_shutdown_stream(StreamRef,
+				?QUIC_STREAM_SHUTDOWN_FLAG_ABORT,
+				AppErrno);
+		Error ->
+			Error
+	end.
 
 -spec set_active(conn(), corral_backend:stream_id(), boolean())
 	-> ok | {error, any()}.
 
 set_active(_Conn, StreamID, Active) when is_boolean(Active) ->
-	StreamRef = get({?MODULE, StreamID}),
-	case quicer:setopt(StreamRef, active, Active) of
-		%% Shutdown drops the stream handle. closed is that stream.
+	case stream_ref(StreamID) of
+		{ok, StreamRef} ->
+			case quicer:setopt(StreamRef, active, Active) of
+				%% Shutdown drops the stream handle. closed is that stream.
+				{error, closed} ->
+					{error, unknown_stream};
+				Result ->
+					Result
+			end;
+		%% make_event already dropped the ref.
 		{error, closed} ->
-			{error, unknown_stream};
-		Result ->
-			Result
+			{error, unknown_stream}
+	end.
+
+%% A missing ref is a stream quicer has already finished.
+stream_ref(StreamID) ->
+	case get({?MODULE, StreamID}) of
+		undefined ->
+			{error, closed};
+		StreamRef ->
+			{ok, StreamRef}
 	end.
 
 %% Datagrams.
@@ -400,7 +430,11 @@ make_event({quic, peer_receive_aborted, StreamRef, AppErrno}) ->
 	{ok, StreamID} = quicer:get_stream_id(StreamRef),
 	{stream_stop_sending, StreamID, AppErrno};
 %% QUIC_STREAM_EVENT_SHUTDOWN_COMPLETE.
-make_event({quic, stream_closed, _StreamRef, _Props}) ->
+%% Both directions are shut. quicer has already closed the handle,
+%% so drop the ref. The event stays no_event.
+make_event({quic, stream_closed, StreamRef, _Props}) ->
+	{ok, StreamID} = quicer:get_stream_id(StreamRef),
+	erase({?MODULE, StreamID}),
 	no_event;
 %% QUIC_CONNECTION_EVENT_DATAGRAM_RECEIVED.
 make_event({quic, Data, _Conn, Flags}) when is_binary(Data), is_integer(Flags) ->

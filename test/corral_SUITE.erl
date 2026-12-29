@@ -432,6 +432,27 @@ do_set_active_reclaimed_test(Config) ->
 	ok = do_await_set_active_reclaimed(Conn, StreamID, 50),
 	?CLIENT:close(Conn).
 
+stream_ref_dropped(Config) ->
+	doc("make_event drops the quicer stream ref when the stream is gone."),
+	do_test(do_stream_ref_dropped_test, Config).
+
+do_stream_ref_dropped_test(Config) ->
+	do_start_listener(?FUNCTION_NAME, Config),
+	{ok, Conn} = do_connect(?FUNCTION_NAME, Config),
+	{ok, StreamID} = ?CLIENT:open_bidi_stream(Conn, <<"Hello">>),
+	{nofin, <<"Hello">>} = do_receive_data(StreamID),
+	%% Data has arrived and the stream is still open.
+	{ok, StreamID} = quicer:get_stream_id(get({corral_quicer, StreamID})),
+	%% Code 0: the echo protocol does not try to reply on that reset.
+	ok = ?CLIENT:close_stream(Conn, StreamID, 0),
+	ok = do_await_stream_ref_dropped(StreamID),
+	{error, unknown_stream} = ?CLIENT:set_active(Conn, StreamID, false),
+	{error, closed} = ?CLIENT:send(Conn, StreamID, <<"late">>),
+	{error, closed} = ?CLIENT:reset_stream(Conn, StreamID, 0),
+	{error, closed} = ?CLIENT:stop_sending(Conn, StreamID, 0),
+	{error, closed} = ?CLIENT:close_stream(Conn, StreamID, 0),
+	?CLIENT:close(Conn).
+
 %% Helpers.
 
 do_test(TestCase, Config) ->
@@ -545,6 +566,20 @@ do_await_stream_closed(StreamRef) ->
 			ok;
 		Msg when element(1, Msg) =:= quic ->
 			do_await_stream_closed(StreamRef)
+	after 5000 ->
+		error({timeout, ?FUNCTION_NAME})
+	end.
+
+do_await_stream_ref_dropped(StreamID) ->
+	receive
+		Msg when element(1, Msg) =:= quic ->
+			_ = ?CLIENT:make_event(Msg),
+			case get({corral_quicer, StreamID}) of
+				undefined ->
+					ok;
+				_ ->
+					do_await_stream_ref_dropped(StreamID)
+			end
 	after 5000 ->
 		error({timeout, ?FUNCTION_NAME})
 	end.
