@@ -15,9 +15,10 @@
 %% QUIC transport using the emqx/quicer NIF.
 
 -module(corral_quicer).
--behaviour(corral_backend).
 
 -ifdef(BACKEND_QUICER).
+
+-behaviour(corral_backend).
 
 %% Servers.
 -export([start_listener/3]).
