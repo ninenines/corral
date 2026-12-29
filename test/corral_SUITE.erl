@@ -306,6 +306,18 @@ do_send_test1(Conn, SendStreamID, RecvStreamID) ->
 	{fin, <<"Data sent by QuicBackend:send/4 (fin).">>} = do_receive_data(RecvStreamID),
 	ok.
 
+datagram_disabled(Config) ->
+	doc("A max_datagram_frame_size of 0 does not advertise datagrams."),
+	do_test(do_datagram_disabled_test, Config).
+
+do_datagram_disabled_test(Config) ->
+	do_start_listener(?FUNCTION_NAME, #{
+		max_datagram_frame_size => 0
+	}, Config),
+	{ok, Conn} = do_connect(?FUNCTION_NAME, Config),
+	{ok, false} = quicer:getopt(Conn, datagram_send_enabled),
+	?CLIENT:close(Conn).
+
 send_datagram(Config) ->
 	doc("Start a listener, client sends a datagram, server echoes it back."),
 	do_test(do_send_datagram_test, Config).

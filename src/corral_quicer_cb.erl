@@ -34,8 +34,6 @@ init(ConnOpts) ->
 	{ok, maps:get(user_opts, ConnOpts)}.
 
 new_conn(Conn, _Props, State=#{ref := Ref, conns_sup := ConnsSup}) ->
-	%% @todo This should probably be made configurable.
-	ok = quicer:setopt(Conn, datagram_receive_enabled, true),
 	ProtoOpts = corral_ets:get_protocol_opts(Ref),
 	{ok, Pid} = corral_conns_sup:start_protocol(ConnsSup, corral_quicer, Conn, ProtoOpts),
 	ok = quicer:controlling_process(Conn, Pid),
