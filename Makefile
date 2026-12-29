@@ -36,17 +36,32 @@ DEP_EARLY_PLUGINS = ci.erlang.mk
 AUTO_CI_OTP ?= OTP-LATEST-27+
 AUTO_CI_WINDOWS ?= OTP-LATEST-27+
 
+include erlang.mk
+
+# Conditional backend macros.
+
+ifeq ($(filter quic,$(CORRAL_DEPS)),quic)
+ERLC_OPTS += -D BACKEND_ERLANG_QUIC=1
+TEST_ERLC_OPTS += -D BACKEND_ERLANG_QUIC=1
+endif
+
+ifeq ($(filter quicer,$(CORRAL_DEPS)),quicer)
+ERLC_OPTS += -D BACKEND_QUICER=1
+TEST_ERLC_OPTS += -D BACKEND_QUICER=1
+endif
+
 # get-msquic.sh keeps an existing checkout and exits when its tag is
-# not MSQUIC_VERSION. Drop a mismatched tree before dependencies build.
+# not MSQUIC_VERSION. Drop a mismatched tree before quicer builds.
 # MsQuic 2.6 hides new perf counters unless QUIC_API_ENABLE_PREVIEW_FEATURES
 # is set before msquic.h. quicer sets that macro in quicer_nif.h, but these
 # headers include msquic.h first.
-ifeq ($(filter quicer,$(CORRAL_DEPS)),quicer)
+# quicer's c_src is not an Erlang.mk project.
 QUICER_PREVIEW_HEADERS = \
 	$(DEPS_DIR)/quicer/c_src/quicer_tls.h \
 	$(DEPS_DIR)/quicer/c_src/quicer_queue.h \
 	$(DEPS_DIR)/quicer/c_src/quicer_owner_queue.h
-deps::
+
+autopatch-quicer::
 	$(verbose) if [ -d $(DEPS_DIR)/quicer/msquic ]; then \
 		got=$$(git -C $(DEPS_DIR)/quicer/msquic describe --tags --exact-match 2>/dev/null || echo unknown); \
 		if [ "$$got" != "$(MSQUIC_VERSION)" ]; then \
@@ -67,25 +82,6 @@ deps::
 			$(DEPS_DIR)/quicer/priv/libquicer_nif.so*; \
 		rm -f $(ERLANG_MK_TMP)/dep_built/quicer; \
 	fi
-endif
-
-include erlang.mk
-
-# Conditional backend macros.
-
-ifeq ($(filter quic,$(CORRAL_DEPS)),quic)
-ERLC_OPTS += -D BACKEND_ERLANG_QUIC=1
-TEST_ERLC_OPTS += -D BACKEND_ERLANG_QUIC=1
-endif
-
-ifeq ($(filter quicer,$(CORRAL_DEPS)),quicer)
-ERLC_OPTS += -D BACKEND_QUICER=1
-TEST_ERLC_OPTS += -D BACKEND_QUICER=1
-endif
-
-# Fix quicer compilation.
-
-autopatch-quicer::
 	$(verbose) printf "%s\n" "all: ;" > $(DEPS_DIR)/quicer/c_src/Makefile.erlang.mk
 
 # Generate certificates for testing.
