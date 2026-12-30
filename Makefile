@@ -16,7 +16,7 @@ export CORRAL_DEPS
 DEPS = $(CORRAL_DEPS)
 TEST_DEPS = quic
 
-dep_quic = git https://github.com/benoitc/erlang_quic 3.3.2
+dep_quic = git https://github.com/benoitc/erlang_quic 3.6.0
 dep_quicer = git https://github.com/emqx/quic main
 
 # quicer builds the MsQuic NIF from this tag. Its Makefile assigns
@@ -83,6 +83,13 @@ autopatch-quicer::
 		rm -f $(ERLANG_MK_TMP)/dep_built/quicer; \
 	fi
 	$(verbose) printf "%s\n" "all: ;" > $(DEPS_DIR)/quicer/c_src/Makefile.erlang.mk
+
+# The rebar autopatch points C_SRC_DIR at a missing path, and also copies
+# the build_nif.sh hook plus a port makefile that compiles every c_src/*.c.
+# Drop both so the crypto NIF is never built.
+autopatch-quic::
+	$(verbose) sed -i.bak -e '/build_nif\.sh/d' -e '/Makefile\.erlang\.mk/d' $(DEPS_DIR)/quic/Makefile
+	$(verbose) rm -f $(DEPS_DIR)/quic/Makefile.bak
 
 # Generate certificates for testing.
 
