@@ -19,6 +19,7 @@
 -export([get_port/1]).
 -export([get_backend/1]).
 -export([set_new_protocol_opts/2]).
+-export([set_protocol_opts/2]).
 -export([get_protocol_opts/1]).
 -export([cleanup_listener/1]).
 
@@ -52,8 +53,20 @@ set_new_protocol_opts(Ref, ProtoOpts) ->
 	ets:insert_new(?MODULE, {{protocol_opts, Ref}, ProtoOpts}),
 	ok.
 
--spec get_protocol_opts(corral:ref())
-	-> {ok, corral:protocol_opts()}.
+-spec set_protocol_opts(corral:ref(), corral:protocol_opts())
+	-> ok | {error, not_found}.
+
+set_protocol_opts(Ref, ProtoOpts) ->
+	Key = {protocol_opts, Ref},
+	case ets:lookup(?MODULE, Key) of
+		[] ->
+			{error, not_found};
+		[_] ->
+			ets:insert(?MODULE, {Key, ProtoOpts}),
+			ok
+	end.
+
+-spec get_protocol_opts(corral:ref()) -> corral:protocol_opts().
 
 get_protocol_opts(Ref) ->
 	ets:lookup_element(?MODULE, {protocol_opts, Ref}, 2).

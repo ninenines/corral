@@ -28,8 +28,8 @@
 %% Options.
 %% @todo -export([get_backend_options/1]).
 %% @todo -export([set_backend_options/2]).
-%% @todo -export([get_protocol_options/1]).
-%% @todo -export([set_protocol_options/2]).
+-export([get_protocol_options/1]).
+-export([set_protocol_options/2]).
 
 %% Introspection.
 %% @todo -export([get_addr/1]).
@@ -177,3 +177,16 @@ stop_listener(Ref) ->
 
 get_port(Ref) ->
 	corral_ets:get_port(Ref).
+
+-spec get_protocol_options(ref()) -> protocol_opts().
+
+get_protocol_options(Ref) ->
+	corral_ets:get_protocol_opts(Ref).
+
+-spec set_protocol_options(ref(), protocol_opts()) -> ok | {error, not_found}.
+
+set_protocol_options(Ref, ProtoOpts) ->
+	try corral_ets:set_protocol_opts(Ref, ProtoOpts)
+	catch error:badarg ->
+		{error, not_found}
+	end.

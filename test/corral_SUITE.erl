@@ -111,6 +111,21 @@ handshake(Config) ->
 	doc("handshake/1 returns the negotiated ALPN as a binary, for both backends."),
 	do_test(do_handshake_test, Config).
 
+protocol_options(Config) ->
+	doc("Protocol options can be read and replaced."),
+	do_test(do_protocol_options_test, Config).
+
+do_protocol_options_test(Config) ->
+	do_start_listener(?FUNCTION_NAME, #{}, Config),
+	opts = corral:get_protocol_options(?FUNCTION_NAME),
+	ok = corral:set_protocol_options(?FUNCTION_NAME, #{env => #{dispatch => routes}}),
+	#{env := #{dispatch := routes}} = corral:get_protocol_options(?FUNCTION_NAME),
+	{error, not_found} = corral:set_protocol_options(protocol_options_missing, #{}),
+	try corral:get_protocol_options(protocol_options_missing) of
+		_ -> error(found)
+	catch error:badarg -> ok
+	end.
+
 listener_bind_error(Config) ->
 	doc("A listener that cannot bind its port returns an error."),
 	do_test(do_listener_bind_error_test, Config).
