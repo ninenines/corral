@@ -16,17 +16,17 @@
 -behaviour(supervisor).
 
 -export([start_link/0]).
--export([start_conns_sup/3]).
+-export([start_conns_sup/4]).
 -export([stop_conns_sup/1]).
 -export([init/1]).
 
 start_link() ->
 	supervisor:start_link({local, ?MODULE}, ?MODULE, []).
 
-start_conns_sup(Ref, ConnType, Protocol) ->
+start_conns_sup(Ref, ConnType, Shutdown, Protocol) ->
 	supervisor:start_child(?MODULE, #{
 		id => Ref,
-		start => {corral_conns_sup, start_link, [Ref, ConnType, Protocol]},
+		start => {corral_conns_sup, start_link, [Ref, ConnType, Shutdown, Protocol]},
 		type => supervisor
 	}).
 

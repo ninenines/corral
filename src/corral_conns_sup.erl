@@ -15,19 +15,18 @@
 -module(corral_conns_sup).
 -behaviour(supervisor).
 
--export([start_link/3]).
+-export([start_link/4]).
 -export([start_protocol/4]).
 -export([init/1]).
 
-start_link(Ref, ConnType, Protocol) ->
-	supervisor:start_link(?MODULE, [Ref, ConnType, Protocol]).
+start_link(Ref, ConnType, Shutdown, Protocol) ->
+	supervisor:start_link(?MODULE, [Ref, ConnType, Shutdown, Protocol]).
 
 start_protocol(SupPid, QuicBackend, Conn, ProtoOpts) ->
 	supervisor:start_child(SupPid, [QuicBackend, Conn, ProtoOpts]).
 
-init([Ref, ConnType, Protocol]) ->
+init([Ref, ConnType, Shutdown, Protocol]) ->
 	%% @todo connection_type
-	%% @todo shutdown_timeout
 	Flags = #{
 		strategy => simple_one_for_one,
 		%% This supervisor should never go down.
@@ -40,6 +39,7 @@ init([Ref, ConnType, Protocol]) ->
 		%% The handshake event is already consumed. Restarting
 		%% the process blocks in handshake and never exits.
 		restart => temporary,
+		shutdown => Shutdown,
 		type => ConnType
 	}],
 	{ok, {Flags, Procs}}.

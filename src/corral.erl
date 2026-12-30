@@ -70,6 +70,7 @@
 	max_streams_bidi => non_neg_integer(), %% Default 100.
 	max_streams_unidi => non_neg_integer(), %% Default 100.
 	port => inet:port_number(), %% Default 0.
+	shutdown => timeout() | brutal_kill, %% Default 5000.
 	verify => peer | none %% Default none.
 }.
 -export_type([quic_server_opts/0]).
@@ -91,7 +92,8 @@ start_listener(Ref, QuicOpts0, Protocol, ProtoOpts) when is_atom(Protocol) ->
 	case {erlang:function_exported(QuicBackend, start_listener, 3), validate_quic_server_opts(QuicOpts)} of
 		{true, ok} ->
 			ConnType = maps:get(connection_type, QuicOpts, worker),
-			{ok, ConnsSup} = corral_sup:start_conns_sup(Ref, ConnType, Protocol),
+			Shutdown = maps:get(shutdown, QuicOpts, 5000),
+			{ok, ConnsSup} = corral_sup:start_conns_sup(Ref, ConnType, Shutdown, Protocol),
 			corral_ets:set_new_protocol_opts(Ref, ProtoOpts),
 			Ret = QuicBackend:start_listener(Ref, ConnsSup, QuicOpts),
 			case Ret of
@@ -144,6 +146,10 @@ validate_quic_server_opt(max_streams_unidi, Int, _) ->
 	is_integer(Int) andalso Int >= 0;
 validate_quic_server_opt(port, Int, _) ->
 	(Int >= 0) andalso (Int =< 65535);
+validate_quic_server_opt(shutdown, brutal_kill, _) ->
+	true;
+validate_quic_server_opt(shutdown, Timeout, _) ->
+	(Timeout =:= infinity) orelse (is_integer(Timeout) andalso Timeout >= 0);
 validate_quic_server_opt(verify, Value, _) ->
 	(Value =:= peer) orelse (Value =:= none);
 validate_quic_server_opt(_, _, _) ->

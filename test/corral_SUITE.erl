@@ -115,6 +115,40 @@ listener_bind_error(Config) ->
 	doc("A listener that cannot bind its port returns an error."),
 	do_test(do_listener_bind_error_test, Config).
 
+shutdown_default(Config) ->
+	doc("A supervisor connection shuts down after 5000 ms by default."),
+	do_test(do_shutdown_default_test, Config).
+
+shutdown_kills(Config) ->
+	doc("stop_listener kills a connection that ignores shutdown."),
+	do_test(do_shutdown_kills_test, Config).
+
+do_shutdown_default_test(Config) ->
+	do_start_listener(?FUNCTION_NAME, #{
+		connection_type => supervisor
+	}, Config),
+	{_, Sup, _, _} = lists:keyfind(?FUNCTION_NAME, 1,
+		supervisor:which_children(corral_sup)),
+	{ok, #{shutdown := 5000}} = supervisor:get_childspec(Sup, corral_echo_protocol).
+
+do_shutdown_kills_test(Config) ->
+	do_start_listener(?FUNCTION_NAME, #{
+		connection_type => supervisor,
+		shutdown => 200
+	}, corral_hold_protocol, #{notify => self()}, Config),
+	{ok, Conn} = do_connect(?FUNCTION_NAME, Config),
+	receive held -> ok after 5000 -> error(timeout) end,
+	Self = self(),
+	_ = spawn(fun() ->
+		Self ! {stop, corral:stop_listener(?FUNCTION_NAME)}
+	end),
+	receive
+		{stop, ok} -> ok
+	after 3000 ->
+		error(stop_listener_blocked)
+	end,
+	?CLIENT:close(Conn).
+
 do_listener_bind_error_test(Config) ->
 	%% Hold the port without reuseaddr so the listener cannot bind it.
 	{ok, Socket} = gen_udp:open(0, [inet]),
@@ -522,6 +556,9 @@ do_start_listener(Ref, Config) ->
 	do_start_listener(Ref, #{}, Config).
 
 do_start_listener(Ref, QuicOpts, Config) ->
+	do_start_listener(Ref, QuicOpts, corral_echo_protocol, opts, Config).
+
+do_start_listener(Ref, QuicOpts, Protocol, ProtoOpts, Config) ->
 	DefaultOpts = #{
 		alpn => [<<"corral">>],
 		backend => do_get_backend(Config),
@@ -531,8 +568,8 @@ do_start_listener(Ref, QuicOpts, Config) ->
 	{ok, _} = corral:start_listener(
 		Ref,
 		maps:merge(DefaultOpts, QuicOpts),
-		corral_echo_protocol,
-		opts),
+		Protocol,
+		ProtoOpts),
 	ok.
 
 do_get_backend(Config) ->
