@@ -153,7 +153,7 @@ stop_listener(Ref) ->
 	end.
 
 -spec handshake(conn())
-	-> {ok, #{alpn => binary()}}.
+	-> {ok, #{alpn => binary()}} | {error, any()}.
 
 handshake(Conn) ->
 	receive
@@ -162,8 +162,14 @@ handshake(Conn) ->
 				#{alpns := ALPN} -> #{alpn => ALPN};
 				_ -> #{}
 			end,
-			{ok, Info}
-	%% @todo handle errors
+			{ok, Info};
+		%% A failed handshake must not leave the caller waiting.
+		{quic, transport_shutdown, Conn, _} ->
+			{error, closed};
+		{quic, shutdown, Conn, _} ->
+			{error, closed};
+		{quic, closed, Conn, _} ->
+			{error, closed}
 	end.
 
 %% Clients.

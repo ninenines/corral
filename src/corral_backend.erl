@@ -62,7 +62,7 @@
 	-> ok | {error, not_found}.
 
 -callback handshake(conn())
-	-> {ok, #{alpn => binary()}}.
+	-> {ok, #{alpn => binary()}} | {error, any()}.
 
 %% Clients.
 

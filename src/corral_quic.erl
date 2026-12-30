@@ -138,13 +138,17 @@ stop_listener(Ref) ->
 	end.
 
 -spec handshake(conn())
-	-> {ok, #{alpn => binary()}}.
+	-> {ok, #{alpn => binary()}} | {error, any()}.
 
 handshake(Conn) ->
 	receive
 		{quic, Conn, {connected, Info}} ->
-			{ok, maps:with([alpn], Info)}
-	%% @todo handle errors
+			{ok, maps:with([alpn], Info)};
+		%% A failed handshake must not leave the caller waiting.
+		{quic, Conn, {closed, Reason}} ->
+			{error, Reason};
+		{quic, Conn, {error, Reason}} ->
+			{error, Reason}
 	end.
 
 %% Clients.
@@ -158,9 +162,12 @@ connect(Address, Port, QuicOpts) ->
 	%% @todo connect_timeout QuicOpts.
 	case quic:connect(Address, Port, BackendOpts, self()) of
 		{ok, Conn} ->
+			put({?MODULE, Conn}, client),
 			case handshake(Conn) of
 				{ok, _} ->
-					{ok, Conn}
+					{ok, Conn};
+				{error, _} = Error ->
+					Error
 			end;
 		Error ->
 			Error
@@ -280,11 +287,43 @@ stop_sending(Conn, StreamID, AppErrno) ->
 	-> ok | {error, any()}.
 
 close_stream(Conn, StreamID, AppErrno) ->
-	case quic:reset_stream(Conn, StreamID, AppErrno) of
+	%% RESET_STREAM exists only on a side that sends. STOP_SENDING
+	%% exists only on a side that receives. A unidirectional stream
+	%% has one of those. Sending the other makes the peer close the
+	%% connection.
+	Reset = case local_sends(Conn, StreamID) of
+		true -> quic:reset_stream(Conn, StreamID, AppErrno);
+		false -> ok
+	end,
+	case Reset of
 		ok ->
-			quic:stop_sending(Conn, StreamID, AppErrno);
+			case local_receives(Conn, StreamID) of
+				true -> quic:stop_sending(Conn, StreamID, AppErrno);
+				false -> ok
+			end;
 		Error ->
 			Error
+	end.
+
+%% Bit 0 set: server-initiated. Bit 1 set: unidirectional.
+local_sends(Conn, StreamID) ->
+	case conn_role(Conn) of
+		server -> (StreamID band 2) =:= 0 orelse (StreamID band 1) =:= 1;
+		client -> (StreamID band 2) =:= 0 orelse (StreamID band 1) =:= 0
+	end.
+
+local_receives(Conn, StreamID) ->
+	case conn_role(Conn) of
+		server -> (StreamID band 2) =:= 0 orelse (StreamID band 1) =:= 0;
+		client -> (StreamID band 2) =:= 0 orelse (StreamID band 1) =:= 1
+	end.
+
+conn_role(Conn) ->
+	case get({?MODULE, Conn}) of
+		client -> client;
+		%% Connections accepted by the listener, and any caller that
+		%% did not go through connect/4.
+		_ -> server
 	end.
 
 -spec set_active(conn(), corral_backend:stream_id(), boolean())

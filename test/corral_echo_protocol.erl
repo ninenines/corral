@@ -31,9 +31,13 @@ start_link(Ref, QuicBackend, Conn, ProtoOpts) ->
 
 connection_process(Parent, Ref, QuicBackend, Conn, Opts) ->
 	?LOG("~p: ~p ~p ~p ~p", [?FUNCTION_NAME, Parent, Ref, QuicBackend, Opts]),
-	{ok, Info} = QuicBackend:handshake(Conn),
-	?LOG("~p handshake: ~p ~0p", [?FUNCTION_NAME, Conn, Info]),
-	loop(#{backend => QuicBackend, conn => Conn, handshake => Info}).
+	case QuicBackend:handshake(Conn) of
+		{ok, Info} ->
+			?LOG("~p handshake: ~p ~0p", [?FUNCTION_NAME, Conn, Info]),
+			loop(#{backend => QuicBackend, conn => Conn, handshake => Info});
+		{error, _Reason} ->
+			ok
+	end.
 
 loop(State=#{backend := QuicBackend}) ->
 	%% @todo Need the common message handling module to continue.
