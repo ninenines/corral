@@ -72,7 +72,14 @@ autopatch-quicer::
 	patched=0; \
 	for f in $(QUICER_PREVIEW_HEADERS); do \
 		if [ -f $$f ] && ! grep -q QUIC_API_ENABLE_PREVIEW_FEATURES $$f; then \
-			sed -i '/#include [<"]msquic\.h[>"]/i #define QUIC_API_ENABLE_PREVIEW_FEATURES 1' $$f; \
+			script=$$(mktemp) || exit 1; \
+			printf '%s\n' \
+				'/#include [<"]msquic\.h[>"]/s/.*/#define QUIC_API_ENABLE_PREVIEW_FEATURES 1\' \
+				'&/' > $$script \
+			&& sed -i.bak -f $$script $$f \
+			&& rm -f $$f.bak $$script \
+			&& grep -q QUIC_API_ENABLE_PREVIEW_FEATURES $$f \
+			|| { rm -f $$script $$f.bak; exit 1; }; \
 			patched=1; \
 		fi; \
 	done; \
