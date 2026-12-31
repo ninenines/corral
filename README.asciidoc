@@ -1,0 +1,33 @@
+= Corral
+
+Corral provides QUIC backends for Erlang/OTP.
+
+Cowboy and Gun use Corral for HTTP/3.
+
+== Backends
+
+The current default backend is `quic` written in Erlang.
+
+* `quic` uses https://github.com/benoitc/erlang_quic[erlang_quic] 3.6.0
+* `quicer` uses https://github.com/emqx/quic[quicer] and builds MsQuic v2.6.5
+
+== Building
+
+Run `make` to build both backends.
+
+To build only one backend, set `CORRAL_DEPS`:
+
+[source,shell]
+----
+CORRAL_DEPS=quic make
+CORRAL_DEPS=quicer make
+----
+
+`quicer` needs CMake. It does not build on Windows or FreeBSD.
+Use `CORRAL_DEPS=quic` on those systems.
+
+== Getting help
+
+* https://discord.gg/x25nNq2fFE[Discord server]
+* https://github.com/ninenines/corral/issues[Issues tracker]
+* https://github.com/sponsors/essen[Sponsor me!]
